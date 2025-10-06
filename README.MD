@@ -2,7 +2,9 @@
 
 PSP Bluetooth Tech Demo is a PSP application built using the unofficial PSPSDK and [glib2d (modded)](https://github.com/joel16/gLib2D). The code base for this project is based on the brilliant [CMFileManager](https://github.com/joel16/CMFileManager-PSP) project by *joel16*. It leverages the equally good SIO library from the [Operation Ditto](https://github.com/operation-ditto) project.
 
-The purpose of this homebrew is to demonstrate the `PSP Bluetooth` project and how the PSP can interface with bluetooth controllers.
+## The PSP Bluetooth Project
+
+This is a part of the PSP Bluetooth project, to find information on the other components that make up this project please look here: https://github.com/psp-bluetooth
 
 ## Acknowledgements
 
@@ -30,4 +32,10 @@ The work ive done is just a thin layer ontop of work many other people have done
 [![Watch the video](https://img.youtube.com/vi/i-L--a_C-jo/default.jpg)](https://youtu.be/i-L--a_C-jo)
 - Enabling/disabling new connections. Demonstrates enabling new controller connections when pairing.
 
-TODO add pictures and achnowledgements and setup instructions
+## Installing
+
+To install please do the following:
+
+* Download `PSPBluetoothTechDemo.zip` from the latest [Release](https://github.com/ste2425/PSP-Bluetooth-TechDemo/releases/latest)
+* Unzip it into a `PSPBluetoothTechDemo` so that the files such as `EBOOT.pbp` are in the root of the folder.
+* Copy the `PSPBluetoothTechDemo` folder to your `Game` folder on the PSP.
