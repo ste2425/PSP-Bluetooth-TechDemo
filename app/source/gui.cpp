@@ -44,6 +44,11 @@ namespace GUI {
 
             g2dClear(BG_COLOUR);
 
+            auto connected = pspUARTConnected();
+        G2D::FontSetStyle(1.f, TITLE_COLOUR, INTRAFONT_ALIGN_CENTER); 
+        static char bValue[60];
+        std::snprintf(bValue, 30, "Blue: %d", connected);
+        G2D::DrawText(480 / 2, 210, bValue);
 
                /* int misc = BTController::IsMiscHeld(0, BT_MISC_BUTTON_START);
 
@@ -51,6 +56,7 @@ namespace GUI {
                 std::snprintf(misStr, 10, "misc: %d", misc);
 
                 G2D::DrawText(180, 160, misStr);*/
+                /*
             switch(mainState.state) {
                 case MAIN_STATE_GAME:
                     GUI::MainGameLoop(delta, mainState);
@@ -74,7 +80,7 @@ namespace GUI {
                     GUI::DemoSelect(mainState);
                     break;
             }
-
+*/
             g2dFlip(G2D_VSYNC);
         }
 

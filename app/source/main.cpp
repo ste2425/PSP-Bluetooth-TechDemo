@@ -158,8 +158,8 @@ namespace Services {
 int main(int argc, char* argv[]) {
     Services::SetupCallbacks();
     Services::Init();
-    BTController::init();
-    Services::SetupSIOThread();
+   // BTController::init();
+   // Services::SetupSIOThread();
     GUI::RenderLoop();
     Services::Exit();
 }

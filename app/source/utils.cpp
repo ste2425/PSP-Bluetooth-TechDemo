@@ -37,7 +37,7 @@ namespace Utils {
     
     static std::vector<Module> kernelModules {
         { "fs_driver.prx", -1 },
-        { "sio_driver.prx", -1 }
+       // { "sio_driver.prx", -1 }
     };
     
     static std::vector<Module> usbModules {
@@ -46,7 +46,8 @@ namespace Utils {
         { "flash0:/kd/usbstormgr.prx", -1 },
         { "flash0:/kd/usbstorms.prx", -1 },
         { "flash0:/kd/usbstoreflash.prx", -1 },
-        { "flash0:/kd/usbstorboot.prx", -1 }
+        { "flash0:/kd/usbstorboot.prx", -1 },
+        { "ms0:/SEPLUGINS/sio_driver.PRX", -1 }
     };
     
     typedef struct {

@@ -36,6 +36,7 @@ void pspUARTWaitForData(unsigned int timeout);
 int pspUARTAvailable(void);
 void pspUARTResetRingBuffer();
 void pspUARTWriteBuffer(const char *data, int len);
+uint8_t pspUARTConnected();
 
 #if defined (__cplusplus)
 }
