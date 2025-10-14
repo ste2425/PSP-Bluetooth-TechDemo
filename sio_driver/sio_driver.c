@@ -13,6 +13,7 @@
 #include "systemctrl.h"
 #include "btCtr.h"
 #include "mutex.h"
+#include "ctrlHook.h"
 
 PSP_MODULE_INFO("sio_driver", PSP_MODULE_KERNEL, 1, 2);
 PSP_NO_CREATE_MAIN_THREAD();
@@ -105,35 +106,6 @@ int write(const char *filename, const char *text) {
     sceIoClose(fd);
     
     return result; // return number of bytes written or error code
-}
-
-s32 sceCtrlReadBufferPositive_patch(SceCtrlData *data, u8 nBufs)
-{
-
-    write("ms0:/PSP/SYSTEM/ctrlHook.log", "PATCHING.\n");
-    int k1 = pspSdkSetK1(0);
-
-    // create a function ptr to sceCtrlReadBufferPositive() to fill the buttons normally
-    s32 (*hooked_readbuffer_func)(SceCtrlData*, u8) = (s32 (*)(SceCtrlData*, u8))sctrlHENFindFunction("sceController_Service", "sceCtrl", 0x1F803938);
-    hooked_readbuffer_func(data, nBufs);
-
-    if (liveControllers[0].connected == true) {
-
-        write("ms0:/PSP/SYSTEM/ctrlHook.log", "CONNTECTED.\n");
-        data->Buttons = migrate_dpad(data->Buttons, liveControllers[0].dpad );
-        //data->Buttons |= PSP_CTRL_RIGHT;
-    } else {
-
-        write("ms0:/PSP/SYSTEM/ctrlHook.log", "NOT CONNECTED.\n");
-    }
-    //data->Lx = xAxisL;
-    //data->Ly = yAxisL;
-
-    //data->Rsrv[0] = xAxisR;
-    //data->Rsrv[1] = yAxisR;
-
-    pspSdkSetK1(k1);
-    return 0;
 }
 
 //
@@ -459,24 +431,6 @@ void pspUARTResetRingBuffer()
 		return connected;
 	}
 
-int main_thread(SceSize args, void *argp)
-{ 
-    // dont do anything until we can confirm all modules are loaded
-    waitForKernel();    
-
-    // enable analog sampling in the kernel
-    sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);   
-
-    // grab readbufferpositive from the NID
-    hooked_readbuffer_func = (void *)sctrlHENFindFunction("sceController_Service", "sceCtrl", 0x1F803938); 
-
-    // patch it
-    sctrlHENPatchSyscall(hooked_readbuffer_func, sceCtrlReadBufferPositive_patch);
- 
-    write("ms0:/PSP/SYSTEM/ctrlHook.log", "MAIN LOADED.\n");
-    return 0;
-}
-
 void loadControllerData(uint8_t controllerIndex) {    
 
     int responseBuffer[9] = {0};
@@ -504,6 +458,12 @@ void loadControllerData(uint8_t controllerIndex) {
         liveControllers[controllerIndex].miscButtons = responseBuffer[7] << 8;
         liveControllers[controllerIndex].miscButtons |= responseBuffer[8];
 
+
+        if (liveControllers[controllerIndex].dpad & BT_DPAD_RIGHT) {
+            sceCtrlSetButtonEmulation(1, PSP_CTRL_RIGHT, PSP_CTRL_RIGHT, 1);
+        } else if (liveControllers[controllerIndex].dpad & BT_DPAD_LEFT) {
+            sceCtrlSetButtonEmulation(1, PSP_CTRL_LEFT, PSP_CTRL_LEFT, 1);
+        }
         return;
     }
 
@@ -529,12 +489,12 @@ int module_start(SceSize args, void *argp) {
     write("ms0:/PSP/SYSTEM/ctrlHook.log", "Running.\n");
     command_mtx = sceKernelCreateMutex("serial_command_mutex", PSP_MUTEX_ATTR_FIFO, 0, nullptr);
     
-    SceUID thid;
+    //SceUID thid;
 
-    thid = sceKernelCreateThread("thread", main_thread, 0x18, 0x500, 0, NULL);
-    if (thid >= 0) {
-        sceKernelStartThread(thid, args, argp);
-    }
+    //thid = sceKernelCreateThread("thread", main_thread, 0x18, 0x500, 0, NULL);
+    //if (thid >= 0) {
+    //    sceKernelStartThread(thid, args, argp);
+   // }
     
     SceUID ioThid;
 
@@ -547,10 +507,10 @@ int module_start(SceSize args, void *argp) {
 }
 
 int module_stop(void) {
-    SceUID thid;   
-    pspSdkReferThreadStatusByName("thread", &thid, NULL);
+    //SceUID thid;   
+    //pspSdkReferThreadStatusByName("thread", &thid, NULL);
     
-    sceKernelTerminateThread(thid);
+    //sceKernelTerminateThread(thid);
 
     SceUID ioThid;   
     pspSdkReferThreadStatusByName("IOthread", &ioThid, NULL);

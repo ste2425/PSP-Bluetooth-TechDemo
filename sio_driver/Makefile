@@ -16,7 +16,7 @@ ASFLAGS = $(CFLAGS)
 LIBDIR  = ../libs/lib
 
 LDFLAGS = -nostartfiles
-LIBS = -lpspsdk -lpsphprm_driver libs/libpspsystemctrl_user.a libs/libpspsystemctrl_kernel.a libs/libpspkubridge.a
+LIBS = -lpspsdk -lpsphprm_driver libs/libpspkubridge.a
 
 PSPSDK=$(shell psp-config --pspsdk-path)
 include $(PSPSDK)/lib/build_prx.mak
