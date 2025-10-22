@@ -61,3 +61,9 @@ typedef struct {
     uint8_t index;
     uint8_t connected;
 } BTCtr;
+
+void BTCtrSetup();
+void BTCtrTerminate();
+void BTCtrUpdate();
+BTCtr BTCtrGetControllerState(uint8_t controllerIndex);
+uint8_t BTCtrPing();

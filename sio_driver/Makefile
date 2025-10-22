@@ -1,6 +1,8 @@
 TARGET = sio_driver
-OBJS = sio_driver.o exports.o imports.o
+#OBJS = sio_driver.o exports.o imports.o
+OBJS = main.o exports.o imports.o sio_driver.o btCtr.o
 
+BUILD_PRX = 1
 PRX_EXPORTS = exports.exp
 
 # Use the kernel's small inbuilt libc
@@ -13,14 +15,20 @@ CFLAGS = -Os -G0 -Wall -fno-builtin-printf
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS)
 
-LIBDIR  = ../libs/lib
+ifdef DEBUG
+CFLAGS += -DDEBUG
+CXXFLAGS += -DDEBUG
+ASFLAGS += -DDEBUG
+endif
+
+
+LIBS = -lpsphprm_driver -lpspdebug -lpspdisplay
 
 LDFLAGS = -nostartfiles
-LIBS = -lpspsdk -lpsphprm_driver libs/libpspkubridge.a
 
 PSPSDK=$(shell psp-config --pspsdk-path)
 include $(PSPSDK)/lib/build_prx.mak
 
-all:
-	psp-build-exports -s $(PRX_EXPORTS)
-	mv sio_driver.S "../app/drivers/"
+#all:
+#	psp-build-exports -s $(PRX_EXPORTS)
+#	mv sio_driver.S "../app/drivers/"

@@ -6,9 +6,9 @@
 extern "C" {
 #endif
 
-int sceKernelCreateMutex(const char *name, uint attributes, int initial_count, void *options);
+int sceKernelCreateMutex(const char *name, unsigned int attributes, int initial_count, void *options);
 int sceKernelDeleteMutex(int mutexId);
-int sceKernelLockMutex(int mutexId, int count, uint *timeout);
+int sceKernelLockMutex(int mutexId, int count, unsigned int *timeout);
 int sceKernelUnlockMutex(int mutexId, int count);
 
 #ifdef __cplusplus
