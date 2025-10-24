@@ -1,44 +1,27 @@
-#ifdef DEBUG
-#include <pspdebug.h>
-#endif
-
-
 #include <pspdisplay.h>
 
-
-#include <pspsdk.h>
-#include <psptypes.h>
-#include <pspkerror.h>
-#include <pspkerneltypes.h>
 #include <pspthreadman.h>
+#include <pspiofilemgr.h>
 
-#include <stdbool.h>
-#include <inttypes.h>
 
-#include "btCtr.h"
-#include "ctrl_imports.h"
+#include <glib2d.h>
+#include <string.h>
 
-#define str(s) #s // For stringizing defines
-#define xstr(s) str(s)
-
-#ifdef DEBUG
-#define DEBUG_PRINT(...) pspDebugScreenKprintf( __VA_ARGS__ )
-#else
-#define DEBUG_PRINT(...) do{ } while ( 0 )
-#endif
-
-#define MODULE_NAME "BTControllerModule"
+#define MODULE_NAME "test"
 #define MAJOR_VER 1
 #define MINOR_VER 1
 
 #define MODULE_OK       0
 #define MODULE_ERROR    1
 
+SceUID g_uiThreadId = -1;
+uint8_t g_running = 1;
+#define LOG_PATH "ms0:/SEPLUGINS/debug2.log"
 //
 // PSP SDK
 //
 // We are building a kernel mode prx plugin
-PSP_MODULE_INFO(MODULE_NAME, PSP_MODULE_KERNEL, MAJOR_VER, MINOR_VER);
+PSP_MODULE_INFO(MODULE_NAME, PSP_MODULE_USER, MAJOR_VER, MINOR_VER);
 
 // We don't allocate any heap memory, so set this to 0.
 PSP_HEAP_SIZE_KB(0);
@@ -50,329 +33,40 @@ PSP_NO_CREATE_MAIN_THREAD();
 // We don't need any of the newlib features since we're not calling into stdio or stdlib etc
 PSP_DISABLE_NEWLIB();
 
-//
-// Forward declarations
-//
-static int main_thread(SceSize args, void *argp);
-static int start_main_thread(void);
-static int stop_main_thread(void);
-int module_start(SceSize args, void *argp);
-int module_stop(SceSize args, void *argp);
-
-//
-// Globals
-//
-static SceUID g_mainThreadId = -1;
-static SceUID g_sioThreadId = -1;
-static SceUID g_uiThreadId = -1;
-static SceUInt g_button_state = 0;
-static uint8_t g_sio_running = 0;
-//
-// Threads
-//
-
-uint32_t migrate_dpad(int buttons, uint8_t dpad)
-{
-    if (dpad & BT_DPAD_UP) buttons |= SCE_CTRL_UP;  // up
-    if (dpad & BT_DPAD_DOWN) buttons |= SCE_CTRL_DOWN;  // down
-    if (dpad & BT_DPAD_LEFT) buttons |= SCE_CTRL_LEFT;  // left
-    if (dpad & BT_DPAD_RIGHT) buttons |= SCE_CTRL_RIGHT;  // right
-
-    return buttons;
-}
-
-uint32_t migrate_buttons(int buttons, uint8_t btButtons)
-{
-    if (btButtons & BT_BUTTON_X) buttons |= SCE_CTRL_CROSS;  // up
-    if (btButtons & BT_BUTTON_CIRCLE) buttons |= SCE_CTRL_CIRCLE;  // down
-    if (btButtons & BT_BUTTON_SQUARE) buttons |= SCE_CTRL_SQUARE;  // left
-    if (btButtons & BT_BUTTON_TRIANGLE) buttons |= SCE_CTRL_TRIANGLE;  // right
-
-    return buttons;
-}
-
-//
-// Controller callback function based on padsvc decomp
-//
-static
-s32 ctrl_input_data_handler_func(void *pSrc, SceCtrlData2 *pDst)
-{
-    SceUInt* p_new_buttons = (SceUInt*)pSrc;
-    SceUInt new_buttons = p_new_buttons != NULL ? *p_new_buttons : 0;
-
-   // if(new_buttons) {
-    //    DEBUG_PRINT("Ctrl handler timestamp: 0x%08x, buttons: 0x%08x\n", pDst->timeStamp, new_buttons);
-    //}
-
-    auto aX = 0;
-    auto aY = 0;
-    auto lX = 0;
-    auto lY = 0;
-    BTCtr controllerState = BTCtrGetControllerState(0);
-
-    if (controllerState.connected) {
-       DEBUG_PRINT("Ctrl handler buttons: 0x%08x\n", controllerState.dpad);
-        aX = controllerState.analogLX;
-        aY = controllerState.analogLY;
-
-        lX = controllerState.analogRX;
-        lY = controllerState.analogRY;
-
-        new_buttons =  migrate_dpad(new_buttons, controllerState.dpad);
-        new_buttons = migrate_buttons(new_buttons, controllerState.buttons);
+int write(const char *filename, const char *text) {
+    SceUID fd = sceIoOpen(filename, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
+    if (fd < 0) {
+        return fd; // error opening file
     }
 
-    pDst->buttons = new_buttons;
-    pDst->DPadSenseA = 0;
-    pDst->DPadSenseB = 0;
-    pDst->GPadSenseA = 0;
-    pDst->GPadSenseB = 0;
-    pDst->AxisSenseA = 0;
-    pDst->AxisSenseB = 0;
-    pDst->TiltA = 0;
-    pDst->TiltB = 0;
-    pDst->aX = aX;
-    pDst->aY = aY;
-    pDst->rsrv[0] = lX;
-    pDst->rsrv[1] = lY;
-
-    // Success
-    return 0;
+    int result = sceIoWrite(fd, text, strlen(text));
+    sceIoClose(fd);
+    
+    return result; // return number of bytes written or error code
 }
 
-static
-int sio_thread(SceSize args, void *argp)
-{
-    while (g_sio_running) {
-        BTCtrUpdate();
-        sceKernelDelayThread(10000); // 10 ms
+    void DrawRect(float x, float y, float width, float height, g2dColor colour) {
+        g2dBeginRects(nullptr); {
+            g2dSetColor(colour);
+            g2dSetScaleWH(width, height);
+            g2dSetCoordXY(x, y);
+            g2dAdd();
+        }
+        g2dEnd();
     }
-
-    return 0;
-}
 
 static
 int gui_thread(SceSize args, void *argp)
 {
-    while( g_sio_running) {
-        if (sceDisplayWaitVblankStart() < 0)
-        	break; // end of VSH ?
+    while( g_running) {
+        sceDisplayWaitVblankStart();
+
+    //write(LOG_PATH, "I'm in\n");
+        DrawRect(30, 30, 200, 200, G2D_RGBA(255, 255, 255, 255));
     }
 
     return 0;
 }
-
-// The main thread.
-static
-int main_thread(SceSize args, void *argp)
-{
-    SceUID ctrl_input_handler_id = -1;
-    //
-    // Setup
-    //
-
-   // DEBUG_PRINT("Registering controller input handler\n");
-
-    // sceCtrl_driver_6C86AF22() enables passing through controller state from a specific external controller port buffer
-    // into the global controller buffer.
-    //
-    // This allows it to be read with the basic controller read methods that return SceCtrlData, such as
-    // sceCtrlReadBufferPositive.
-    //
-    // The argument is a bit field with bits set corresponding to the port.
-    // 0x01 enables SCE_CTRL_PORT_DS3 passthrough
-    // 0x02 enables SCE_CTRL_PORT_UNKNOWN_2
-    // 0x00 disables passthrough such that it can only be read by the extended/extra methods that return SceCtrlData2,
-    // such as sceCtrlReadBufferPositive2(), that takes the specific port number as an argument 
-    sceCtrl_driver_6C86AF22(SCE_CTRL_PORT_DS3);
-
-    // Setup sceCtrl_driver_E467BEC8() external controller port input handler.
-    // This effectively sets up an additional source for controller input polling, similar to how the DS3 controller
-    // is wired up internally to padsvc (Bluetooth -> DS3) on PSP Go.
-    //
-    // The copyInputData function is type SceCtrlInputDataTransferHandler and is called on every polling loop.
-    SceCtrlInputDataTransferHandler controller_data_transfer_handler = {
-        .unk1 = sizeof(SceCtrlInputDataTransferHandler),
-        .copyInputData = ctrl_input_data_handler_func
-    };
-
-    // sceCtrl_driver_E467BEC8(u8 externalPort, SceCtrlInputDataTransferHandler *transferHandler, void *inputSource)
-    // The inputSource ptr is passed through into the handler function as the first argument.
-    ctrl_input_handler_id = sceCtrl_driver_E467BEC8(SCE_CTRL_PORT_DS3, &controller_data_transfer_handler, &g_button_state);
-
-    //if(ctrl_input_handler_id != SCE_ERROR_OK) {
-      //  DEBUG_PRINT("Failed to register controller input handler: ret 0x%08x\n", ctrl_input_handler_id);
-   // }
-
-    //DEBUG_PRINT("Setting controller polling mode to enable joystick\n");
-    sceCtrlSetSamplingMode(SCE_CTRL_INPUT_DIGITAL_ANALOG);
-    //
-    // Sleep and process callbacks until we get woken up
-    //
-    //DEBUG_PRINT("Now processing callbacks\n");
-    sceKernelSleepThreadCB();
-
-    //
-    // Cleanup
-    //
-
-    if(ctrl_input_handler_id >= 0) {
-        //DEBUG_PRINT("Deregistering controller input handler\n");
-        sceCtrl_driver_E467BEC8(SCE_CTRL_PORT_DS3, NULL, NULL);
-        //if(result < 0) {
-        //    DEBUG_PRINT("Failed to deregister controller input handler: ret 0x%08x\n", result);
-       // }
-    }
-
-    return 0;
-}
-
-//
-// Thread management
-//
-static
-int start_sio_thread(void) 
-{
-    int result;
-    SceUID thid;
-
-    BTCtrSetup();
-
-    g_sio_running = 1;
-
-    // name, entry, initPriority, stackSize, PspThreadAttributes, SceKernelThreadOptParam
-    thid = sceKernelCreateThread(MODULE_NAME "SioThread", sio_thread, 0x11, 0x800, 0, 0);
-    if (thid >= 0) {
-        DEBUG_PRINT("Starting SIO thread\n");
-        result = sceKernelStartThread(thid, 0, 0);
-        if(result < 0) {
-            DEBUG_PRINT("Failed to start sio thread: ret 0x%08x\n", result);
-        }
-
-        g_sioThreadId = thid;
-    }
-    else {
-        result = thid;
-        DEBUG_PRINT("Failed to create sio thread: ret 0x%08x\n", result);
-    }
-
-    return result;
-}
-
-static 
-int stop_sio_thread(void) 
-{
-    int result = 0;
-    SceUID thid = g_sioThreadId;
-
-    BTCtrTerminate();
-
-    if(thid >= 0) {
-
-        g_sio_running = 0;
-
-        // Wait for the main thread to clean up and exit
-        DEBUG_PRINT("Waiting for sio thread exit ...\n");
-        result = sceKernelWaitThreadEnd(thid, NULL);
-        if(result < 0) {
-            // Thread did not stop, force terminate and delete it
-            DEBUG_PRINT("Failed to wait for sio thread exit: ret 0x%08x\n", result);
-            DEBUG_PRINT("Terminating and deleting sio thread\n");
-            result = sceKernelTerminateDeleteThread(thid);
-            if(result >= 0) {
-                g_sioThreadId = -1;
-            }
-            else {
-                DEBUG_PRINT("Failed to terminate delete sio thread: ret 0x%08x\n", result);
-            }
-        }
-        else {
-            DEBUG_PRINT("Deleting sio thread\n");
-            // Thead stopped cleanly, delete it
-            result = sceKernelDeleteThread(thid);
-            if(result >= 0) {
-                DEBUG_PRINT("sio thread cleanup complete.\n");
-                g_sioThreadId = -1;
-            }
-            else {
-                DEBUG_PRINT("Failed to delete sio thread: ret 0x%08x\n", result);
-            }
-        }
-    }
-
-    return result;
-}
-
-static
-int start_main_thread(void)
-{
-    int result;
-    SceUID thid;
-
-    // name, entry, initPriority, stackSize, PspThreadAttributes, SceKernelThreadOptParam
-    thid = sceKernelCreateThread(MODULE_NAME "MainThread", main_thread, 0x11, 0x800, 0, 0);
-    if (thid >= 0) {
-        DEBUG_PRINT("Starting main thread\n");
-        result = sceKernelStartThread(thid, 0, 0);
-        if(result < 0) {
-            DEBUG_PRINT("Failed to start main thread: ret 0x%08x\n", result);
-        }
-
-        g_mainThreadId = thid;
-    }
-    else {
-        result = thid;
-        DEBUG_PRINT("Failed to create main thread: ret 0x%08x\n", result);
-    }
-
-    return result;
-}
-
-static
-int stop_main_thread(void)
-{
-    int result = 0;
-    SceUID thid = g_mainThreadId;
-
-    if(thid >= 0) {
-        // Unblock sceKernelSleepThreadCB() and have thread begin cleanup
-        result = sceKernelWakeupThread(thid);
-        if(result < 0) {
-            DEBUG_PRINT("Failed to wakeup main thread: ret 0x%08x\n", result);
-        }
-
-        // Wait for the main thread to clean up and exit
-        DEBUG_PRINT("Waiting for main thread exit ...\n");
-        result = sceKernelWaitThreadEnd(thid, NULL);
-        if(result < 0) {
-            // Thread did not stop, force terminate and delete it
-            DEBUG_PRINT("Failed to wait for main thread exit: ret 0x%08x\n", result);
-            DEBUG_PRINT("Terminating and deleting main thread\n");
-            result = sceKernelTerminateDeleteThread(thid);
-            if(result >= 0) {
-                g_mainThreadId = -1;
-            }
-            else {
-                DEBUG_PRINT("Failed to terminate delete callback thread: ret 0x%08x\n", result);
-            }
-        }
-        else {
-            DEBUG_PRINT("Deleting main thread\n");
-            // Thead stopped cleanly, delete it
-            result = sceKernelDeleteThread(thid);
-            if(result >= 0) {
-                DEBUG_PRINT("Main thread cleanup complete.\n");
-                g_mainThreadId = -1;
-            }
-            else {
-                DEBUG_PRINT("Failed to delete main thread: ret 0x%08x\n", result);
-            }
-        }
-    }
-
-    return result;
-}
-
 
 static
 int start_GUI_thread(void)
@@ -383,17 +77,12 @@ int start_GUI_thread(void)
     // name, entry, initPriority, stackSize, PspThreadAttributes, SceKernelThreadOptParam
     thid = sceKernelCreateThread(MODULE_NAME "GUIThread", gui_thread, 0x11, 0x800, 0, 0);
     if (thid >= 0) {
-        DEBUG_PRINT("Starting main thread\n");
         result = sceKernelStartThread(thid, 0, 0);
-        if(result < 0) {
-            DEBUG_PRINT("Failed to start main thread: ret 0x%08x\n", result);
-        }
 
         g_uiThreadId = thid;
     }
     else {
         result = thid;
-        DEBUG_PRINT("Failed to create main thread: ret 0x%08x\n", result);
     }
 
     return result;
@@ -404,39 +93,22 @@ int stop_gui_thread(void)
 {
     int result = 0;
     SceUID thid = g_uiThreadId;
+    g_running = 0;
 
     if(thid >= 0) {
-        // Unblock sceKernelSleepThreadCB() and have thread begin cleanup
-        result = sceKernelWakeupThread(thid);
-        if(result < 0) {
-            DEBUG_PRINT("Failed to wakeup main thread: ret 0x%08x\n", result);
-        }
-
         // Wait for the main thread to clean up and exit
-        DEBUG_PRINT("Waiting for main thread exit ...\n");
         result = sceKernelWaitThreadEnd(thid, NULL);
         if(result < 0) {
-            // Thread did not stop, force terminate and delete it
-            DEBUG_PRINT("Failed to wait for main thread exit: ret 0x%08x\n", result);
-            DEBUG_PRINT("Terminating and deleting main thread\n");
             result = sceKernelTerminateDeleteThread(thid);
             if(result >= 0) {
                 g_uiThreadId = -1;
             }
-            else {
-                DEBUG_PRINT("Failed to terminate delete callback thread: ret 0x%08x\n", result);
-            }
         }
         else {
-            DEBUG_PRINT("Deleting main thread\n");
             // Thead stopped cleanly, delete it
             result = sceKernelDeleteThread(thid);
             if(result >= 0) {
-                DEBUG_PRINT("Main thread cleanup complete.\n");
                 g_uiThreadId = -1;
-            }
-            else {
-                DEBUG_PRINT("Failed to delete main thread: ret 0x%08x\n", result);
             }
         }
     }
@@ -444,45 +116,52 @@ int stop_gui_thread(void)
     return result;
 }
 
-//
-// Module Event Handlers
-//
 
 // Called during module init
-int module_start(SceSize args, void *argp)
+int module_startx(SceSize args, void *argp)
 {
-    #ifdef DEBUG
-    pspDebugScreenInit();
-    #endif
+    ///while(1) {
 
-    DEBUG_PRINT(MODULE_NAME " v" xstr(MAJOR_VER) "." xstr(MINOR_VER) " Module Start\n");
-
-    int result = start_main_thread();
-    int sio_result = start_sio_thread();
+    write(LOG_PATH, "I'm in\n");
+    //}
     start_GUI_thread();
-
-    if(result < 0 || sio_result < 0) {
-        return MODULE_ERROR;
-    }
-
-    DEBUG_PRINT("Started.\n");
-
     return MODULE_OK;
 }
 
 // Called during module deinit
 int module_stop(SceSize args, void *argp)
 {
-    DEBUG_PRINT("Stopping ...\n");
-
-    int result = stop_main_thread();
-    int sio_result = stop_sio_thread();
     stop_gui_thread();
-    if(result < 0 || sio_result < 0) {
-        return MODULE_ERROR;
-    }
-
-    DEBUG_PRINT(MODULE_NAME " v" xstr(MAJOR_VER) "." xstr(MINOR_VER) " Module Stop\n");
-
     return MODULE_OK;
 }
+
+int main(int argc, char* argv[])
+{
+    write(LOG_PATH, "I'm in\n");
+    //}
+    start_GUI_thread();
+    return MODULE_OK;
+}
+
+
+/**
+ * host0:/> Exception - Syscall
+Thread ID - 0x0415715D
+Th Name   - testGUIThread
+Module ID - 0x04133041
+Mod Name  - test
+EPC       - 0x0880B704
+Cause     - 0x90000020
+BadVAddr  - 0x5FBF5492
+Status    - 0x20088613
+Address   - 0x00007704
+zr:0x00000000 at:0xDEADBEEF v0:0x00000001 v1:0x0880D024
+a0:0x0880C0E0 a1:0x0880D024 a2:0x00000300 a3:0x00000002
+t0:0x00000002 t1:0xDEADBEEF t2:0xDEADBEEF t3:0xDEADBEEF
+t4:0xDEADBEEF t5:0xDEADBEEF t6:0xDEADBEEF t7:0xDEADBEEF
+s0:0x0880CFE8 s1:0x08810000 s2:0x08810000 s3:0x08810000
+s4:0xFFFFFFFF s5:0xDEADBEEF s6:0xDEADBEEF s7:0xDEADBEEF
+t8:0xDEADBEEF t9:0xDEADBEEF k0:0x0BABFF00 k1:0x00000000
+gp:0x08814670 sp:0x0BABFE50 fp:0x0BABFEC0 ra:0x08807464
+0x0880B704: 0x03E00008 '....' - jr         $ra
+ */

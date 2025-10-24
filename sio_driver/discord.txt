@@ -1,0 +1,496 @@
+https://discord.com/channels/479828644970364928/668436284800237694/1430833013398442017
+
+
+scoop
+ — 
+Yesterday at 9:19 AM
+im having a spot of bother trying to jet Joel's fork of Glib2d running in a PRX.
+
+After battling with compiler errors for a while ive managed to get a simple hello world compiling. But when i run it, in VSH or game, nothing happens. No happy little sqaure.
+
+I believe the module_start hook isnt running. Ive added some file logging to it but get no logs. Ive also tried putting a while(true) in there execting it to lock the PSP if it runs and it doesn't.
+
+Ive had pluins that crash and blow up, but never one that just behaves like its not even there, im a little stumped at this one.
+
+Ive reduced it down to a small HTR gist if anyone has some time spare to glance at it id appreciate any advice on the issue thanks
+
+https://gist.github.com/ste2425/ed48f1c0bb07cb39762fdde4a84ce556#file-makefile
+Gist
+glib2d prx issue emo
+glib2d prx issue emo. GitHub Gist: instantly share code, notes, and snippets.
+glib2d prx issue emo
+crozone
+ — 
+Yesterday at 9:28 AM
+Are you trying to run it with PSPLINK with modstart?
+Or just with ARK
+scoop
+ — 
+Yesterday at 9:31 AM
+Just with ark. Not thought about psplinl TBH
+meetpatty
+ — 
+Yesterday at 10:01 AM
+Does it need to be a kernel prx? Could be an issue with imports if the module is not loading. What happens if you compile as a user mode prx? 
+meetpatty
+ — 
+Yesterday at 10:08 AM
+Given the fact you are not linking against kernel libs in the makefile
+And here are some problematic imports:
+
+PRXTool v1.1 : (c) TyRaNiD 2k6
+Built: Sep 21 2025 15:18:20
+Loaded PRX testg2d.prx successfully
+Module information
+
+Name:    test
+Attrib:  1000
+Version: 1.1
+GP:      000106C0
+
+Exports:
+Export 0, Name syslib, Functions 2, Variables 1, flags 80000000
+Functions:
+0xD632ACDB [0x00001B74] - module_start
+0xCEE8593C [0x00001BEC] - module_stop
+Variables:
+0xF01D73A7 [0x00007970] - module_info
+
+Imports:
+Import 0, Name sceDisplay, Functions 3, Variables 0, flags 40010000
+Functions:
+0x0E20F177 [0x00007734] - sceDisplay_0E20F177
+0x289D82FE [0x0000773C] - sceDisplay_289D82FE
+0x984C27E7 [0x00007744] - sceDisplay_984C27E7
+Import 1, Name sceGe_user, Functions 7, Variables 0, flags 40010000
+Functions:
+0xE47E40E4 [0x0000774C] - sceGe_user_E47E40E4
+0xAB49E76A [0x00007754] - sceGe_user_AB49E76A
+0xE0D68148 [0x0000775C] - sceGe_user_E0D68148
+0x03444EB4 [0x00007764] - sceGe_user_03444EB4
+0xB287BD61 [0x0000776C] - sceGe_user_B287BD61
+0xA4FC06A4 [0x00007774] - sceGe_user_A4FC06A4
+0x05DB22CE [0x0000777C] - sceGe_user_05DB22CE
+scoop
+ — 
+Yesterday at 10:09 AM
+Hmm no it doesn’t need to be kernel. It will be KUBridge-ing another module for kernel stuff. 
+
+I’ll give that a go.
+scoop
+ — 
+Yesterday at 10:10 AM
+Sorry not seen that tool before. 
+
+When you say problematic imports could you expand on that please. What is it that’s problematic? 
+meetpatty
+ — 
+Yesterday at 10:10 AM
+Kernel lib linking against user exports
+meetpatty
+ — 
+Yesterday at 10:17 AM
+Useful tool for getting information from prx's: https://github.com/pspdev/prxtool 
+GitHub
+GitHub - pspdev/prxtool: A simple tool to manipulate Sony PSP(tm) P...
+A simple tool to manipulate Sony PSP(tm) PRX files - pspdev/prxtool
+GitHub - pspdev/prxtool: A simple tool to manipulate Sony PSP(tm) P...
+scoop
+ — 
+Yesterday at 10:34 AM
+Probably daft question but the user imports are the ones with _user in the name I assume?
+meetpatty
+ — 
+Yesterday at 10:41 AM
+Importable from user modules either via sys call if exported from a kernel lib or direct jump from a user lib.
+scoop
+ — 
+Yesterday at 11:54 AM
+Made it a user mode PRX, and remove all the libraries being imported im not using so its just LIBS = -lz -lpspgu -lm -lpspvram
+
+If i remove all references to the glib2d in my main c file so it just logs to disc and remove glib2d.o from the OBJS list it will run and log to file.
+
+The moment i add back the glib2d.o to the list it does this behaviour, even when im not using actually using anything from it. Interesting
+Cat
+ — 
+Yesterday at 12:18 PM
+loadstart through psplink. check error
+scoop
+ — 
+Yesterday at 12:31 PM
+Yes I should have listened then Crozone said psplink too. I’ll try after work.
+scoop
+ — 
+Yesterday at 1:35 PM
+Ok got an exception logged which is cool. I see I can use psp-2addrline to find out where it blew up. 
+
+Soo far so good. I’ll have a look at this this evening.
+meetpatty
+ — 
+Yesterday at 8:37 PM
+Be aware that build_prx.mak will add additional libraries to link against depending on if it is a kernel prx or not https://github.com/pspdev/pspsdk/blob/6c09d354398abc6523c165c57f83bc09eee8fc61/src/base/build_prx.mak#L33
+Well the libraries it links against depend on if it is a kernel module or not
+scoop
+ — 
+Yesterday at 8:42 PM
+I have always wondered what the difference between that and the flag BUILD_PRX = 1 was. Thanks I’ll have a read of that when at laptop. 
+
+I did try setting the plug-in as user mode against PSP_MODULE_INFO which I believe is now you do it right?
+
+Run it via PSPLink and did get an exception once it got into the GUI thread that is doing glib stuff. Which is odd TBH because that means when launched via PSPLink it got further than when loaded via UOFW. 
+
+Not at the laptop but will be looking into the error later tonight.
+meetpatty
+ — 
+Yesterday at 8:44 PM
+Yes, PSP_MODULE_INFO in conjunction with appropriate Makefile config. I also suspect that using newlib will cause issues in a prx. Might have to add -nostdlib and link against the psp libc 
+wouter
+ — 
+Yesterday at 8:44 PM
+Yeah, if you load newlib functions in a prx plugin you'll see linking issues
+scoop
+ — 
+Yesterday at 8:50 PM
+When you say specific makefile config. I assume it’s more nuanced than a nice big “make me kernel buddy” flag? 
+
+I assume it depends on the libraries thst is  linked like you’ve both mentioned?
+meetpatty
+ — 
+Yesterday at 8:54 PM
+USE_KERNEL_LIBC, USE_KERNEL_LIBS
+Actually just USE_KERNEL_LIBS in latest sdk
+scoop
+ — 
+Yesterday at 8:59 PM
+Oh yes ok. I removed that too.
+scoop
+ — 
+Yesterday at 9:43 PM
+Tried also with build.mak and BUILD_PRX = 1.
+
+when loaded via PSPLink i get the follwin exception Exception - Syscall
+
+When i use the address field with psp-addr2line however i get ??:?
+
+Ive compiled with -g3 -O0 as the documntatio suggests.
+
+Is this because the error is thrown in some lower library layer rather than my code so psp-addr2line can't find an address line?
+wouter
+ — 
+Yesterday at 10:25 PM
+If a library throws the error you might not be able to see the function
+Since we do strip them when we package them
+meetpatty
+ — 
+Yesterday at 11:26 PM
+Just testing now after changing to not link against libc, got caught out by gcc recognising this code and replacing the while loop with a call to strlen resulting in the function becoming a loop to itself and hanging lol
+
+unsigned int strlen(const char * text)
+{
+    // String Length
+    unsigned int length = 0;
+
+    // Count Characters
+    while(text[length]) length++;
+
+    // Return String Length
+    return length;
+} 
+meetpatty
+ — 
+12:03 AM
+So I tested loading the module as a user module via a user eboot and load/starting it. I had issues with newlib malloc's failing and had to set PSP_HEAP_SIZE_KB in both the loader module and the testglib prx.
+wouter
+ — 
+12:03 AM
+Try giving it a different name
+meetpatty
+ — 
+12:17 AM
+Okay, got it working as a prx by amending gui_thread to:
+
+static
+int gui_thread(SceSize args, void *argp)
+
+    while( g_running) {
+        //if (sceDisplayWaitVblankStart() < 0)
+        //    break;
+
+        DrawRect(30, 30, 200, 200, G2D_RGBA(255, 255, 255, 255));
+
+        g2dFlip(G2D_VSYNC);
+    }
+
+    return 0;
+}
+But as for actually running under vsh/game I assume you would have to hook relevant draw call(s) and draw over the existing framebuffer.
+crozone
+ — 
+1:26 AM
+Yeah I use target_link_options(${PROJECT_NAME} PRIVATE -nostdlib) in my CMakeLists.txt now
+It's easier to just not touch the standard libraries at all
+crozone
+ — 
+1:27 AM
+I had no idea this could even happen
+crozone
+ — 
+1:31 AM
+What was the fix, is there some other magic compiler flag you have to set?
+meetpatty
+ — 
+1:49 AM
+I just renamed it but believe -fno-builtin would sort it also
+crozone
+ — 
+2:10 AM
+Hmm -fno-builtin should probably be used whenever -nostdlib is used
+scoop
+ — 
+7:14 AM
+Thanks for looking at the issue. I’d never thought of waitvblankstart being the issue. 
+
+Something to work on this evening.
+meetpatty
+ — 
+8:24 AM
+It wasnt an issue per se, g2dFlip calls scrDisplayWaitVblankStart
+scoop
+ — 
+8:59 AM
+If g2dFlip executes displayWaitVblankStart itself odd that us executing it causes the issue but flip calling it doesn’t. If I’ve understood right that is. 
+
+However i guess it could be the combination of other changes you made such as the heap size 
+meetpatty
+ — 
+10:43 AM
+It's not that that is important its the finishing of the rendering and sceGuSwapBuffers
+Cat
+ — 
+10:48 AM
+given that gu is a static lib, you're gonna have a bad time using it in plugin along with game that already uses it
+scoop
+ — 
+10:51 AM
+Oh ok, maybe the blit methods other plugins seem to use would be better for compatibility then? 
+
+I can still make it look pretty with that I suppose, just a little more effort I guess. 
+
+Again as always thanks for all the help investigating things and explaining stuff for me. 
+Mahmoud1205
+ — 
+11:18 AM
+has anyone succeeded in using the hardware profiler ? when i used it it's randomly giving errors in my code
+memory access error
+m-cid
+ — 
+11:20 AM
+you can use 0xbc400000 and co, iirc I tested once for cache misses 
+Cat
+ — 
+11:35 AM
+it's actually an interesting task on how to hijack app gu context/drawbuffer...
+because for small simple stuff drawing with sw on fb is fine, but for more complex overlays it's slow
+m-cid
+ — 
+11:55 AM
+You can't really know how the swap is done. You need to hook one of the functions that is most likely to be used in games, and then write your code to handle the drawing differently so that it fits with your needs
+For example, you could queue each frame to offload the overlay or frame filters to another thread, which prevents introducing significant pauses in the game
+Cat
+ — 
+12:19 PM
+are there other ways to swap except sceDisplaySetFrameBuf?
+m-cid
+ — 
+12:29 PM
+no idea if they set display frame other way but that the one I would hook, which doesn't swap anything by itself but it will be a good entry point 
+I know you can use dmacplus lcdc instead but don't know if they use it in game
+Cat
+ — 
+12:38 PM
+99.9% not. not a public api
+now, hooking sceDisplaySetFrameBuf and hijacking drawbuf will still work only for overlays/etc. injecting in-between draw-calls is harder (especially since GU is static lib)
+m-cid
+ — 
+12:42 PM
+The problem is that, from there you don't know what the game will do next. Hooking setDisplay(...) could serve as an entry point from which we can fully extract or override the swap related process, which is in fact unknown. We'll assume that setDisplay... is called by the swap process in most game that uses double or triple buffering, you don't need gu to use ge, and pspgu (open)  is even not used in official game
+Cat
+ — 
+12:43 PM
+sony pspgu is the same
+but yes, games can use ge directly
+m-cid
+ — 
+12:44 PM
+how?
+Cat
+ — 
+12:45 PM
+wdym how? sceGu is a static lib, wrapper around GE. same as it is in pspsdk
+m-cid
+ — 
+12:46 PM
+I mean there is no relationship with official lib, and even if it would be the case I don't see the issue
+Cat
+ — 
+12:46 PM
+well, yes, pspsdk-s is re-creation of it
+but it's still static lib, so you can't hook it
+m-cid
+ — 
+12:47 PM
+yeah this is why you need to hook setDisplay
+Cat
+ — 
+12:49 PM
+yes. but this also means that all official games call setframebuf after they end drawing, because it's the only officlial way to put something on screen
+either by using ge and calling setframebuf directly, or by using gu and calling sceGuDisplay/sceGuSwapBuffers
+m-cid
+ — 
+12:51 PM
+admitting this would be the right way to start, I think. In any case, you don't have access to the swap itself, so queuing the frames from setDisplay while turning it off would be one way to handle it
+Cat
+ — 
+12:53 PM
+yeah, the idea is to hook, grab the pointer to game's drawbuffer and re-use it to do more gu draws, then let it finally call original setframebuf
+once again, that'll only work for overlays/doing stuff on full ended frames
+side note, there's interesting func in official sdk - sceDisplaySetHoldMode, which allows for framebuf to keep being displayed during reboot (sceKernelLoadExec)
+m-cid
+ — 
+1:04 PM
+Why would you want to do it any other way?
+I mean, yes you need the draw to be done by the game first, and then you can do your stuff afterward. The issue happens between your drawing and the next frame being drawn. That's why you need to shut down setDisplay and redirect the process into your own thread, anyway implementing something like filters would be a good poc
+Cat
+ — 
+1:10 PM
+I took a look at glib2d and it certainly won't work for that as is
+m-cid
+ — 
+1:29 PM
+https://www.gamebrew.org/wiki/PSP3DPlugin 
+I don't know if the source code is available, maybe geecko still has it? @libcg.so
+Cat
+ — 
+1:33 PM
+https://code.google.com/archive/p/psp3dplugin/source/default/source
+Mahmoud1205
+ — 
+1:41 PM
+what's and co ?
+m-cid
+ — 
+1:45 PM
+@scoop maybe you can take a look at the link cat shared, I think it could help
+m-cid
+ — 
+1:45 PM
+and the other related hw registers
+scoop
+ — 
+1:46 PM
+It sounds like it thanks. And even if not sounds quite an impressive plug-in worth looking at anyway.
+Cat
+ — 
+1:53 PM
+well, it definitely not for begginers. i'd still recommend starting with drawing via sw to framebuf (if overlay isn't very complicated)
+this is more for doing stuff in-between draw calls, it seems
+m-cid
+ — 
+2:01 PM
+If it helps, that's fine. 
+Cat
+ — 
+2:02 PM
+looks like it (mainly) hooks ge command list, parses it, and adjusts viewmatrixdata (0x3d) command data
+Cat
+ — 
+2:08 PM
+well, i'm just afraid it'll be more confusing than helpful for task at hand (overlay)
+because this isn't post-processing filter, it's, umm, inter-processing manipulation
+m-cid
+ — 
+2:34 PM
+pretty sure they are smart enough to benefit from it in one way or another
+Cat
+ — 
+3:11 PM
+i didn't say otherwise. but then again, knowing how to rebuild rocket engine might be useful, but not really required to replace car alternator
+m-cid
+ — 
+3:13 PM
+good
+scoop
+ — 
+3:49 PM
+Thanks all. I will look through it simply because it is quite interesting, with plenty to learn from I think. 
+
+However yes a quick glance it does look very complex. 
+
+I’d like to create an overlay to allow connecting controllers and managing battery level etc.
+
+I do want it to be pretty however  but I’m sure we can do that with SW. 
+
+Thanks again all. 
+Fancy2209
+ — 
+5:12 PM
+Hello
+I am working on adding PRX Support to PSL1GHT and using PSPSDK as reference since PS3's stuff seems to be almost 1:1 with PSP's
+However I'm confused
+PSP SDK Inits Newlib for PRX by adding int module_start(size_t args, void *argp) __attribute__((alias("_start"))); to the CRT right?
+But how does that still work when the PRX defines it's own module start like in the examples for a kernel prx?
+Cat
+ — 
+5:13 PM
+by not linking crt
+Fancy2209
+ — 
+5:17 PM
+Oh I see
+so KPRX just don't use newlib?
+Cat
+ — 
+5:17 PM
+yeah
+Fancy2209
+ — 
+5:17 PM
+Ic Ic
+thank you
+Cat
+ — 
+5:18 PM
+it's a bad idea to use newlib in any prx anyway (user or kernel)
+since it's static, so you waste mem for it and for it;s heap
+Fancy2209
+ — 
+5:18 PM
+ah true
+Cat
+ — 
+5:19 PM
+what sony did officially on psp (they also used newlib) is that you could export newlib nids from main binary, then import with stub in prx
+so your main app kinda acts as shared newlib
+on vita they switched to completely loadable/dynamic/shared libc
+Fancy2209
+ — 
+5:20 PM
+I see
+Mahmoud1205
+ — 
+6:05 PM
+@m-cid 
+does the profiler only work on devkit ?
+on retail PSP i always get SIGTRAP on random places of my hardware profiler code. e.g.
+
+Thread 2 received signal SIGTRAP, Trace/breakpoint trap.
+[Switching to Thread 74570077]
+0x088248b8 in profClear_k () at src/debug/hwprof.c:44
+44        regs->cachedLoad = 0;
+
+regs is from sceKernelReferGlobalProfiler
+m-cid
+ — 
+6:38 PM
+no idea I directly used hw registers to get cache miss count
+https://www.psdevwiki.com/psp/Hardware_Registers#0xBC400000:_Profiler 

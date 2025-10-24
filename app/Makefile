@@ -8,7 +8,7 @@ GFXFILES  := $(foreach dir,$(SOURCES), $(wildcard $(dir)/*.png))
 FONTFILES := $(foreach dir,$(SOURCES), $(wildcard $(dir)/*.pgf))
 
 OBJS := $(addsuffix .o,$(BINFILES)) \
-        $(CFILES:.c=.o) $(SFILES:.S=.o) $(CPPFILES:.cpp=.o) $(GFXFILES:.png=.o) $(FONTFILES:.pgf=.o)
+        $(CFILES:.c=.o) $(SFILES:.S=.o) $(CPPFILES:.cpp=.o) $(GFXFILES:.png=.o) $(FONTFILES:.pgf=.o) exports.o
 
 VERSION_MAJOR :=  4
 VERSION_MINOR :=  1
@@ -22,6 +22,7 @@ CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti -std=gnu++17
 ASFLAGS  := $(CFLAGS)
 
 BUILD_PRX = 1
+PRX_EXPORTS = exports.exp
 
 LIBDIR  = ../libs/lib
 LDFLAGS =
@@ -30,12 +31,9 @@ LIBS    = -lintrafont -lglib2d -lxmp -lmpg123 -lvorbisfile -lvorbis -lopusfile -
           -lpspkubridge -lpspsystemctrl_user -lpspusbdevice \
           -lpspgu -lpspvram -lpspaudio -lpsppower -lpspreg -lpspusb -lpspusbstor -lpspumd
 
-EXTRA_TARGETS    = EBOOT.PBP
-PSP_EBOOT_TITLE  = PSP-Bluetooth-TechDemo v$(VERSION_MAJOR).$(VERSION_MINOR)$(VERSION_MICRO)
-PSP_EBOOT_ICON   = ../ICON0.PNG
 
 PSPSDK=$(shell psp-config --pspsdk-path)
-include $(PSPSDK)/lib/build.mak
+include $(PSPSDK)/lib/build_prx.mak
 
 %.o: %.png
 	bin2o -i $< $@ $(addsuffix _png, $(basename $(notdir $<) ))
